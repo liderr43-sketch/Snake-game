@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    overflow: hidden;
+    font-family: Arial, sans-serif;
+    color: #fff;
+    user-select: none;
+  }
+  #info { font-size: 20px; margin-bottom: 8px; }
+  canvas { background: #16213e; border: 3px solid #0f3460; border-radius: 8px; }
+  #controls { margin-top: 12px; display: grid; grid-template-columns: repeat(3, 60px); gap: 6px; }
+  #controls button {
+    height: 60px; font-size: 24px; background: #0f3460; color: #fff;
+    border: none; border-radius: 10px; touch-action: manipulation;
+  }
+  #controls button:active { background: #e94560; }
+  #restart {
+    margin-top: 10px; padding: 10px 24px; font-size: 18px;
+    background: #e94560; color: #fff; border: none; border-radius: 8px;
+  }
+</style>
+</head>
+<body>
+<div id="info">Ochko: 0 | Uzunlik: 1</div>
+<canvas id="game"></canvas>
+<div id="controls">
+  <div></div><button data-dir="up">▲</button><div></div>
+  <button data-dir="left">◀</button><div></div><button data-dir="right">▶</button>
+  <div></div><button data-dir="down">▼</button><div></div>
+</div>
+<button id="restart" style="display:none">Qayta o'ynash</button>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const info = document.getElementById('info');
+const restartBtn = document.getElementById('restart');
+
+const GRID = 20;          // katakchalar soni
+const SIZE = 20;          // katakcha o'lchami (px)
+canvas.width = GRID * SIZE;
+canvas.height = GRID * SIZE;
+
+let snake, dir, nextDir, apple, score, gameOver, timer;
+
+function reset() {
+  snake = [{x: 10, y: 10}, {x: 9, y: 10}, {x: 8, y: 10}];
+  dir = {x: 1, y: 0};
+  nextDir = {x: 1, y: 0};
+  score = 0;
+  gameOver = false;
+  restartBtn.style.display = 'none';
+  placeApple();
+  clearInterval(timer);
+  timer = setInterval(tick, 150);
+  draw();
+}
+
+function placeApple() {
+  while (true) {
+    const a = {x: Math.floor(Math.random() * GRID), y: Math.floor(Math.random() * GRID)};
+    if (!snake.some(s => s.x === a.x && s.y === a.y)) { apple = a; return; }
+  }
+}
+
+function setDir(name) {
+  const map = {
+    up: {x: 0, y: -1}, down: {x: 0, y: 1},
+    left: {x: -1, y: 0}, right: {x: 1, y: 0}
+  };
+  const d = map[name];
+  // Orqaga qarab ketishni taqiqlash
+  if (d.x === -dir.x && d.y === -dir.y) return;
+  nextDir = d;
+}
+
+function tick() {
+  if (gameOver) return;
+  dir = nextDir;
+  const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+  // Devorga yoki o'ziga urilsa
+  if (head.x < 0 || head.y < 0 || head.x >= GRID || head.y >= GRID ||
+      snake.some(s => s.x === head.x && s.y === head.y)) {
+    endGame();
+    return;
+  }
+
+  snake.unshift(head);
+
+  // Olma yeyilsa — uzunlashadi (dum o'chirilmaydi)
+  if (head.x === apple.x && head.y === apple.y) {
+    score++;
+    placeApple();
+  } else {
+    snake.pop();
+  }
+  draw();
+}
+
+function draw() {
+  ctx.fillStyle = '#16213e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Olma
+  ctx.fillStyle = '#e94560';
+  ctx.beginPath();
+  ctx.arc(apple.x * SIZE + SIZE / 2, apple.y * SIZE + SIZE / 2, SIZE / 2 - 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ilon
+  snake.forEach((s, i) => {
+    ctx.fillStyle = i === 0 ? '#7bed9f' : '#2ed573';
+    ctx.fillRect(s.x * SIZE + 1, s.y * SIZE + 1, SIZE - 2, SIZE - 2);
+  });
+
+  info.textContent = `Ochko: ${score} | Uzunlik: ${snake.length}`;
+}
+
+function endGame() {
+  gameOver = true;
+  clearInterval(timer);
+  info.textContent = `O'yin tugadi! Ochko: ${score} | Uzunlik: ${snake.length}`;
+  restartBtn.style.display = 'inline-block';
+}
+
+// Tugmalar
+document.querySelectorAll('#controls button').forEach(btn => {
+  btn.addEventListener('click', () => setDir(btn.dataset.dir));
+});
+
+// Klaviatura (test uchun)
+document.addEventListener('keydown', e => {
+  const keys = {ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right'};
+  if (keys[e.key]) setDir(keys[e.key]);
+});
+
+// Telefonda surish orqali boshqarish
+let touchX, touchY;
+canvas.addEventListener('touchstart', e => {
+  touchX = e.touches[0].clientX; touchY = e.touches[0].clientY;
+});
+canvas.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchX;
+  const dy = e.changedTouches[0].clientY - touchY;
+  if (Math.abs(dx) > Math.abs(dy)) setDir(dx > 0 ? 'right' : 'left');
+  else setDir(dy > 0 ? 'down' : 'up');
+});
+
+restartBtn.addEventListener('click', reset);
+reset();
+</script>
+</body>
+</html>
